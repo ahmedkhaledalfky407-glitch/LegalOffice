@@ -1,7 +1,11 @@
-// Generates dist/app.html and dist/pages.html — the real application
-// shells for the committed production bundle in dist/assets. The
-// committed dist/index.html is a redirect page (kept untouched); these
-// shells are the entries that actually load the app.
+// Generates the application shells for the committed production
+// bundle in dist/assets: dist/app.html (the plain shell) and the
+// GitHub Pages shells dist/pages.html, dist/index.html and
+// dist/404.html, which add the /LegalOffice/ subpath bridge (see the
+// Pages variant below). dist/index.html is the Pages site entry and
+// dist/404.html the fallback Pages serves for unknown paths; the
+// three Pages shells are generated from one variant so they cannot
+// drift apart.
 //
 // The bundle's stylesheet uses page-relative font URLs ("./assets/...")
 // that resolve to "<assets>/assets/<font>" when the stylesheet itself is
@@ -56,12 +60,18 @@ console.log(`dist/app.html written (JS: ${jsFile}, CSS: ${cssFile})`);
 // basename "/") and the browser URL must be bridged, before the bundle
 // runs: pin a <base> to the subpath, hand the router the unprefixed
 // initial route, re-prefix every URL the app writes through the history
-// API so the address bar always stays inside this Pages site, and — via
-// the body script — restore the prefixed URL once the app has rendered.
-// Without the re-prefixing, the address bar escaped to the domain root
-// and any refresh hit GitHub's "Site not found" 404. The script activates
-// only when the page is actually served under the /LegalOffice/ prefix,
-// so the same file is harmless anywhere else.
+// API so the address bar always stays inside this Pages site, restore
+// the prefixed URL once the app has rendered (via the body script), and
+// intercept clicks on anchors that would navigate the whole page to the
+// domain root (the internal 404 page's "Return to Home") — full
+// navigations never pass through the history API. Without the
+// re-prefixing, the address bar escaped to the domain root and any
+// refresh hit GitHub's "Site not found" 404. The script activates only
+// when the page is actually served under the /LegalOffice/ prefix, so
+// the same file is harmless anywhere else. The 404 variant additionally
+// prepends a script that redirects any non-shell subpath back to the
+// site root, because the bundle has no real URL routes and a deep link
+// would otherwise boot it straight into its internal 404 page.
 const pagesScript = `  <script>
     (function () {
       var PREFIX = '/LegalOffice';
@@ -79,7 +89,11 @@ const pagesScript = `  <script>
         //  2. the initial route is handed to the router unprefixed
         //     (as before), and __loRestoreUrl() re-prefixes the visible
         //     URL once the app has rendered (see the script after the
-        //     bundle tag).
+        //     bundle tag);
+        //  3. clicks on anchors that would navigate the whole page to
+        //     the domain root (the internal 404 page's "Return to
+        //     Home", href="/") are re-pointed at this site's root —
+        //     full navigations never pass through the history API.
         var origPush = history.pushState.bind(history);
         var origReplace = history.replaceState.bind(history);
         function prefixed(url) {
@@ -94,6 +108,30 @@ const pagesScript = `  <script>
         }
         history.pushState = function (state, title, url) { return origPush(state, title, prefixed(url)); };
         history.replaceState = function (state, title, url) { return origReplace(state, title, prefixed(url)); };
+
+        // Full-page navigations never pass through the history API, so
+        // the wrapper above cannot catch the internal 404 page's
+        // "Return to Home" anchor (href="/"): clicking it left this
+        // site for the domain root, where GitHub serves its own
+        // "Site not found" 404. Intercept clicks on same-origin
+        // anchors that point at the domain root and send them to this
+        // site's root instead. The listener runs in the bubble phase
+        // and honours defaultPrevented, so in-app router links (which
+        // preventDefault and go through the wrapped history API) keep
+        // working untouched, as do external links (OAuth/Supabase),
+        // modified clicks and new-tab/download anchors.
+        document.addEventListener('click', function (e) {
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+          if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+          var u;
+          try { u = new URL(a.href); } catch (err) { return; }
+          if (u.origin !== location.origin) return;
+          if (u.pathname === '/' || u.pathname === '') {
+            e.preventDefault();
+            location.assign(PREFIX + '/' + u.search + u.hash);
+          }
+        });
 
         var rest = location.pathname.slice(PREFIX.length) || '/';
         if (rest === '/index.html' || rest === '/pages.html' || rest === '/app.html') rest = '/';
@@ -124,9 +162,43 @@ const pagesRestoreScript = `  <script>
   </script>
 `;
 
+// The deep-link redirect prepended only in dist/404.html (see the
+// Pages variant comment above): Pages serves that file for every
+// unknown path under /LegalOffice/, so it bounces any non-shell
+// subpath to the site root before the bundle can boot into its
+// internal 404 page.
+const notFoundScript = `  <script>
+    // GitHub Pages serves this file (dist/404.html) for every path
+    // under /LegalOffice/ that is not a real file. The bundle has no
+    // real URL routes - its in-app navigation is state-based - so a
+    // deep link such as /LegalOffice/login would otherwise boot the
+    // app straight into its internal 404 page. Send every non-shell
+    // subpath back to the site root so the app itself opens. Real
+    // files are served by Pages directly and never reach this file,
+    // and the shell paths are excluded so this file can also be
+    // opened directly without looping.
+    (function () {
+      var PREFIX = '/LegalOffice';
+      var p = location.pathname;
+      if (p.indexOf(PREFIX + '/') === 0) {
+        var rest = p.slice(PREFIX.length);
+        var shells = ['/', '/index.html', '/pages.html', '/app.html', '/404.html'];
+        if (shells.indexOf(rest) === -1) {
+          location.replace(PREFIX + '/' + location.search + location.hash);
+        }
+      }
+    })();
+  </script>
+`;
+
+const pagesHtml = shell(pagesScript, '  <link rel="stylesheet" href="./assets/fonts-fix.css" />\n', pagesRestoreScript);
+writeFileSync(join(root, 'dist', 'pages.html'), pagesHtml, 'utf8');
+console.log('dist/pages.html written');
+writeFileSync(join(root, 'dist', 'index.html'), pagesHtml, 'utf8');
+console.log('dist/index.html written (same shell as pages.html)');
 writeFileSync(
-  join(root, 'dist', 'pages.html'),
-  shell(pagesScript, '  <link rel="stylesheet" href="./assets/fonts-fix.css" />\n', pagesRestoreScript),
+  join(root, 'dist', '404.html'),
+  shell(notFoundScript + pagesScript, '  <link rel="stylesheet" href="./assets/fonts-fix.css" />\n', pagesRestoreScript),
   'utf8',
 );
-console.log('dist/pages.html written');
+console.log('dist/404.html written (pages shell + deep-link redirect)');
