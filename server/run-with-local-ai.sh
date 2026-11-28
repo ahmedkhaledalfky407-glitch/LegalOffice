@@ -8,9 +8,14 @@
 #
 # Models (all stay installed side by side; the chat request may pick one
 # via {"model": "..."}, default is the first):
-#   qwen3.5:9b                     — strongest verified here for legal Arabic
+#   qwen2.5:7b-instruct-q4_K_M     — DEFAULT: strongest model verified to
+#                                    load and answer reliably on a ~6 GB
+#                                    RAM host (see AI_TEST_RESULTS.md)
+#   qwen3.5:9b                     — stronger on paper; needs an 8 GB+ host
+#                                    (its ~5.4 GB model buffer does not fit
+#                                    a ~6 GB host) — set AI_MODEL=qwen3.5:9b
+#                                    there to make it the default
 #   iKhalid/ALLaM:7b-q4_K_M        — Arabic-native (SDAIA ALLaM-7B-Instruct)
-#   qwen2.5:7b-instruct-q4_K_M     — previous default, kept for comparison
 #
 # Optional protection (see DEPLOY.md): set AI_API_TOKEN to require an
 # access token on /api/ai/*, e.g.  AI_API_TOKEN='...' bash server/run-with-local-ai.sh
@@ -21,8 +26,8 @@ set -euo pipefail
 
 OLLAMA_BIN="${OLLAMA_BIN:-ollama}"
 OLLAMA_URL="${OLLAMA_URL:-http://127.0.0.1:11434}"
-AI_MODEL="${AI_MODEL:-qwen3.5:9b}"
-AI_MODELS="${AI_MODELS:-qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M,qwen2.5:7b-instruct-q4_K_M}"
+AI_MODEL="${AI_MODEL:-qwen2.5:7b-instruct-q4_K_M}"
+AI_MODELS="${AI_MODELS:-qwen2.5:7b-instruct-q4_K_M,qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M}"
 cd "$(dirname "$0")/.."
 
 if ! curl -s --max-time 3 "$OLLAMA_URL/api/version" >/dev/null; then
