@@ -28,10 +28,6 @@ if (!jsFile || !cssFile) {
   process.exit(1);
 }
 
-// The shells also emit a <link rel="modulepreload"> for the bundle
-// script so the browser starts downloading it while parsing the head,
-// instead of only discovering it at the <script> tag at the end of the
-// body. Pure fetch scheduling: no markup, style or behaviour change.
 const shell = (extraHead, extraCss = '', extraBody = '') => `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -47,8 +43,7 @@ const shell = (extraHead, extraCss = '', extraBody = '') => `<!doctype html>
   <link rel="shortcut icon" href="./favicon.ico?v=2" type="image/x-icon" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png?v=2" />
 ${extraHead}  <link rel="stylesheet" href="./assets/${cssFile}" />
-${extraCss}  <link rel="modulepreload" href="./assets/${jsFile}" />
-</head>
+${extraCss}</head>
 <body>
   <div id="root"></div>
   <noscript>يرجى تفعيل الجافاسكربت لتشغيل نظام إدارة مكتب المحاماة.</noscript>
