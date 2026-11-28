@@ -29,7 +29,11 @@
         //  2. the initial route is handed to the router unprefixed
         //     (as before), and __loRestoreUrl() re-prefixes the visible
         //     URL once the app has rendered (see the script after the
-        //     bundle tag).
+        //     bundle tag);
+        //  3. clicks on anchors that would navigate the whole page to
+        //     the domain root (the internal 404 page's "Return to
+        //     Home", href="/") are re-pointed at this site's root —
+        //     full navigations never pass through the history API.
         var origPush = history.pushState.bind(history);
         var origReplace = history.replaceState.bind(history);
         function prefixed(url) {
@@ -44,6 +48,30 @@
         }
         history.pushState = function (state, title, url) { return origPush(state, title, prefixed(url)); };
         history.replaceState = function (state, title, url) { return origReplace(state, title, prefixed(url)); };
+
+        // Full-page navigations never pass through the history API, so
+        // the wrapper above cannot catch the internal 404 page's
+        // "Return to Home" anchor (href="/"): clicking it left this
+        // site for the domain root, where GitHub serves its own
+        // "Site not found" 404. Intercept clicks on same-origin
+        // anchors that point at the domain root and send them to this
+        // site's root instead. The listener runs in the bubble phase
+        // and honours defaultPrevented, so in-app router links (which
+        // preventDefault and go through the wrapped history API) keep
+        // working untouched, as do external links (OAuth/Supabase),
+        // modified clicks and new-tab/download anchors.
+        document.addEventListener('click', function (e) {
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+          if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+          var u;
+          try { u = new URL(a.href); } catch (err) { return; }
+          if (u.origin !== location.origin) return;
+          if (u.pathname === '/' || u.pathname === '') {
+            e.preventDefault();
+            location.assign(PREFIX + '/' + u.search + u.hash);
+          }
+        });
 
         var rest = location.pathname.slice(PREFIX.length) || '/';
         if (rest === '/index.html' || rest === '/pages.html' || rest === '/app.html') rest = '/';
