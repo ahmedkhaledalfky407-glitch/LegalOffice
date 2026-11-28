@@ -10,9 +10,15 @@
 //   called and no API key is involved:
 //     OLLAMA_URL   (default: http://127.0.0.1:11434) — must be loopback or a
 //                  private-network address unless AI_ALLOW_REMOTE_OLLAMA=1.
-//     AI_MODEL     default model (default: qwen3.5:9b)
+//     AI_MODEL     default model (default: first entry of AI_MODELS)
 //     AI_MODELS    comma-separated allowlist of selectable local models
-//                  (default: qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M,qwen2.5:7b-instruct-q4_K_M)
+//                  (default: qwen2.5:7b-instruct-q4_K_M,qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M)
+//                  The default is Qwen2.5-7B: it is the strongest model that
+//                  loads and answers reliably within this host's ~6 GB RAM
+//                  cap (verified end-to-end — see AI_TEST_RESULTS.md round 3).
+//                  Qwen3.5-9B is stronger on paper but its ~5.4 GB model
+//                  buffer does not fit this host; on an 8 GB+ host, set
+//                  AI_MODEL=qwen3.5:9b to make it the default instead.
 //                  A chat request may pass {"model": "<name>"} to pick any
 //                  allowlisted model that is actually installed in Ollama.
 //   OpenAI-compatible mode (only when AI_PROVIDER=openai) — external calls
@@ -78,11 +84,11 @@ const AI_BASE_URL = AI_PROVIDER === 'local'
 // this host (see server/AI_TEST_RESULTS.md). The allowlist is what a chat
 // request may select from; a model is usable only if Ollama reports it as
 // installed. The previous model stays installed and selectable.
-const DEFAULT_LOCAL_MODELS = 'qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M,qwen2.5:7b-instruct-q4_K_M';
+const DEFAULT_LOCAL_MODELS = 'qwen2.5:7b-instruct-q4_K_M,qwen3.5:9b,iKhalid/ALLaM:7b-q4_K_M';
 const AI_MODELS = (process.env.AI_MODELS || DEFAULT_LOCAL_MODELS)
   .split(',').map((s) => s.trim()).filter(Boolean);
 const AI_MODEL = process.env.AI_MODEL
-  || (AI_PROVIDER === 'local' ? (AI_MODELS[0] || 'qwen3.5:9b') : 'gpt-4o-mini');
+  || (AI_PROVIDER === 'local' ? (AI_MODELS[0] || 'qwen2.5:7b-instruct-q4_K_M') : 'gpt-4o-mini');
 // In local mode no key is needed: Ollama serves the models on this machine.
 const AI_CONFIGURED = AI_PROVIDER === 'local' ? true : Boolean(AI_API_KEY);
 
